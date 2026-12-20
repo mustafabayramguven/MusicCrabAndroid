@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,42 +17,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +44,10 @@ import com.musiccrab.app.data.RepeatMode
 import com.musiccrab.app.data.formatDuration
 import com.musiccrab.app.ui.theme.CrabColors
 import com.musiccrab.app.ui.theme.ambientBackdrop
+import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private val Mono = FontFamily.Monospace
 
 @Composable
 fun NowPlayingScreen(vm: MusicCrabViewModel) {
@@ -70,258 +56,279 @@ fun NowPlayingScreen(vm: MusicCrabViewModel) {
     val bgTop = ambientBackdrop(accent)
     val liked = vm.isLiked(track)
     val (kind, reason) = vm.currentSource.badge()
+    var pixelCover by remember { mutableStateOf(false) }
 
     val transition = rememberInfiniteTransition(label = "eq")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (Math.PI * 2).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), AnimRepeat.Restart),
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), AnimRepeat.Restart),
         label = "eqPhase",
     )
+
+    val bars = remember { charArrayOf('▁', '▂', '▃', '▄', '▅', '▆', '▇') }
+    val eqText = buildString(26) {
+        for (i in 0 until 26) {
+            val lvl = if (!vm.isPlaying) {
+                0
+            } else {
+                val p = phase + i * 0.65f
+                val v = (sin(p) * 0.5f + 0.5f) * 0.7f + (kotlin.math.cos(p * 1.7f) * 0.5f + 0.5f) * 0.3f
+                (v * 6f).roundToInt().coerceIn(0, 6)
+            }
+            append(bars[lvl])
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(bgTop, CrabColors.BgBase)))
             .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Top header bar
+        // Terminal header strip
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = { vm.showNowPlaying = false }) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Kapat", tint = CrabColors.TextPrimary)
-            }
-            Text(
-                text = "ŞİMDİ ÇALIYOR",
-                color = CrabColors.TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp,
+            TuiButton(
+                label = "← GERİ",
+                onClick = { vm.showNowPlaying = false },
+                accent = accent,
             )
-            IconButton(onClick = { vm.startStationFrom(track) }) {
-                Icon(Icons.Rounded.Radio, contentDescription = "Radyo Başlat", tint = CrabColors.BadgeRadio)
-            }
+            Text(
+                text = "● ŞİMDİ ÇALIYOR",
+                color = accent,
+                fontFamily = Mono,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            TuiButton(
+                label = "RADYO",
+                onClick = { vm.startStationFrom(track) },
+                accent = CrabColors.BadgeRadio,
+                textColor = CrabColors.BadgeRadio,
+                borderColor = CrabColors.BadgeRadio.copy(alpha = 0.6f),
+            )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // Large Apple Music artwork
-        CoverArtBox(
-            bitmap = vm.currentArtwork,
-            seed = "${track.primaryArtist}|${track.displayAlbum}",
-            size = 280.dp,
-            cornerRadius = 22.dp,
+        // Bordered artwork frame (tap to toggle crisp vs retro pixel TUI cover!)
+        Box(contentAlignment = Alignment.BottomEnd) {
+            CoverArtBox(
+                bitmap = vm.currentArtwork,
+                seed = "${track.primaryArtist}|${track.displayAlbum}",
+                size = 236.dp,
+                pixelated = pixelCover,
+                borderColor = accent,
+                modifier = Modifier.clickable { pixelCover = !pixelCover },
+            )
+            Text(
+                text = if (pixelCover) " [PIX] " else " [IMG] ",
+                color = CrabColors.TextPrimary,
+                fontFamily = Mono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(CrabColors.BgBase.copy(alpha = 0.85f))
+                    .border(1.dp, accent.copy(alpha = 0.7f))
+                    .clickable { pixelCover = !pixelCover }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Title + artist + metadata + equalizer
+        Text(
+            text = track.title,
+            color = CrabColors.TextPrimary,
+            fontFamily = Mono,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = track.displayArtist,
+            color = accent,
+            fontFamily = Mono,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = listOfNotNull(
+                track.displayAlbum,
+                track.year?.toString(),
+                track.genre.takeIf { it.isNotBlank() },
+                track.format,
+            ).joinToString(" • "),
+            color = CrabColors.TextMuted,
+            fontFamily = Mono,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(6.dp))
 
-        // Title + Heart + Dislike
+        if (reason != null) {
+            val pillColor = if (vm.currentSource is QueueSource.Autoplay) CrabColors.BadgeAuto else CrabColors.BadgeRadio
+            Text(
+                text = "[◈ $kind: $reason]",
+                color = pillColor,
+                fontFamily = Mono,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(pillColor.copy(alpha = 0.12f))
+                    .border(1.dp, pillColor.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+
+        Text(
+            text = eqText,
+            color = accent,
+            fontFamily = Mono,
+            fontSize = 14.sp,
+            letterSpacing = 1.sp,
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        // Draggable Unicode TUI progress bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    color = CrabColors.TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = track.displayArtist,
-                    color = accent,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = listOfNotNull(
-                        track.displayAlbum,
-                        track.year?.toString(),
-                        track.genre.takeIf { it.isNotBlank() },
-                        track.format,
-                    ).joinToString(" • "),
-                    color = CrabColors.TextMuted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = { vm.toggleLike(track) }) {
-                Icon(
-                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favori",
-                    tint = if (liked) CrabColors.HeartPink else CrabColors.TextMuted,
-                )
-            }
-            IconButton(onClick = { vm.toggleDislike(track) }) {
-                Icon(
-                    imageVector = Icons.Rounded.ThumbDown,
-                    contentDescription = "Daha az öner",
-                    tint = CrabColors.TextDim,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        // Algorithm reason pill
-        if (reason != null) {
-            Spacer(Modifier.height(8.dp))
-            val pillColor = if (vm.currentSource is QueueSource.Autoplay) CrabColors.BadgeAuto else CrabColors.BadgeRadio
-            Surface(
-                color = pillColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(50),
-            ) {
-                Text(
-                    text = "◈ $kind: $reason",
-                    color = pillColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
+            Text(formatDuration(vm.positionMs), color = CrabColors.TextDim, fontFamily = Mono, fontSize = 11.sp)
+            Spacer(Modifier.width(8.dp))
+            TuiProgressBar(
+                progress = if (vm.durationMs > 0L) vm.positionMs.toFloat() / vm.durationMs.toFloat() else 0f,
+                accent = accent,
+                onSeek = { frac -> vm.seekTo((frac * vm.durationMs).toLong()) },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(formatDuration(vm.durationMs), color = CrabColors.TextDim, fontFamily = Mono, fontSize = 11.sp)
         }
 
         Spacer(Modifier.height(10.dp))
 
-        // Animated equalizer strip
+        // Tactile TUI transport button row
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.height(22.dp),
         ) {
-            for (i in 0 until 18) {
-                val frac = if (vm.isPlaying) {
-                    (sin(phase + i * 0.65f) * 0.5f + 0.5f).coerceIn(0.18f, 1f)
-                } else 0.18f
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height((20f * frac).dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(accent.copy(alpha = if (vm.isPlaying) 0.85f else 0.35f)),
-                )
-            }
-        }
-
-        // Seekbar
-        Slider(
-            value = if (vm.durationMs > 0L) (vm.positionMs.toFloat() / vm.durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
-            onValueChange = { frac -> vm.seekTo((frac * vm.durationMs).toLong()) },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = accent,
-                inactiveTrackColor = CrabColors.BorderSubtle,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(formatDuration(vm.positionMs), color = CrabColors.TextDim, fontSize = 11.sp)
-            Text(formatDuration(vm.durationMs), color = CrabColors.TextDim, fontSize = 11.sp)
+            TuiButton(
+                label = "⇄",
+                active = vm.profile.shuffle,
+                accent = accent,
+                onClick = vm::toggleShuffle,
+            )
+            TuiButton(
+                label = "⏮",
+                onClick = vm::skipPrev,
+                accent = accent,
+            )
+            TuiButton(
+                label = if (vm.isPlaying) "  ⏸  " else "  ▶  ",
+                filled = true,
+                accent = accent,
+                onClick = vm::togglePlayPause,
+            )
+            TuiButton(
+                label = "⏭",
+                onClick = { vm.skipNext(true) },
+                accent = accent,
+            )
+            TuiButton(
+                label = if (vm.profile.repeatMode == RepeatMode.ONE) "↻1" else "↻",
+                active = vm.profile.repeatMode != RepeatMode.OFF,
+                accent = accent,
+                onClick = vm::cycleRepeat,
+            )
+            TuiButton(
+                label = "∞",
+                active = vm.profile.autoplay,
+                accent = CrabColors.BadgeAuto,
+                onClick = vm::toggleAutoplay,
+            )
         }
 
         Spacer(Modifier.height(8.dp))
 
-        // Transport controls
+        // Explicit feedback row
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = vm::toggleShuffle) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = "Karışık",
-                    tint = if (vm.profile.shuffle) accent else CrabColors.TextDim,
-                )
-            }
-            IconButton(onClick = vm::skipPrev, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    Icons.Rounded.SkipPrevious,
-                    contentDescription = "Önceki",
-                    tint = CrabColors.TextPrimary,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-                    .clickable(onClick = vm::togglePlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (vm.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = "Çal/Duraklat",
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-            IconButton(onClick = { vm.skipNext(true) }, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    Icons.Rounded.SkipNext,
-                    contentDescription = "Sonraki",
-                    tint = CrabColors.TextPrimary,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-            IconButton(onClick = vm::cycleRepeat) {
-                Icon(
-                    imageVector = if (vm.profile.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    contentDescription = "Tekrar",
-                    tint = if (vm.profile.repeatMode != RepeatMode.OFF) accent else CrabColors.TextDim,
-                )
-            }
-            IconButton(onClick = vm::toggleAutoplay) {
-                Icon(
-                    Icons.Rounded.AllInclusive,
-                    contentDescription = "Otomatik çalma",
-                    tint = if (vm.profile.autoplay) CrabColors.BadgeAuto else CrabColors.TextDim,
-                )
-            }
+            TuiButton(
+                label = if (liked) "♥ FAVORİ" else "♡ FAVORİ",
+                active = liked,
+                accent = CrabColors.HeartPink,
+                onClick = { vm.toggleLike(track) },
+            )
+            TuiButton(
+                label = "✕ AZ ÖNER",
+                onClick = { vm.toggleDislike(track) },
+                textColor = CrabColors.TextMuted,
+            )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // Up Next preview
-        if (vm.queue.isNotEmpty()) {
-            Text(
-                text = "Sıradakiler",
-                color = CrabColors.TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-            )
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                itemsIndexed(vm.queue.take(6)) { i, entry ->
-                    val (ek, er) = entry.source.badge()
-                    val bc = if (entry.source is QueueSource.Autoplay) CrabColors.BadgeAuto else CrabColors.BadgeRadio
-                    TrackRow(
-                        track = entry.track,
-                        isPlaying = false,
-                        liked = vm.isLiked(entry.track),
-                        accent = accent,
-                        badge = er ?: ek,
-                        badgeColor = bc,
-                        onClick = {
-                            vm.removeFromQueue(i)
-                            vm.playTrack(entry.track, entry.source)
-                        },
-                    )
+        // Bordered Up Next queue preview box
+        TuiBox(
+            title = "SIRADAKİLER",
+            trailing = if (vm.profile.autoplay) "∞ OTO AÇIK" else "∞ OTO KAPALI",
+            trailingColor = if (vm.profile.autoplay) CrabColors.BadgeAuto else CrabColors.TextDim,
+            titleBg = CrabColors.BgBase,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            if (vm.queue.isEmpty()) {
+                Text(
+                    text = "  Sıra boş.",
+                    color = CrabColors.TextDim,
+                    fontFamily = Mono,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(10.dp),
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    itemsIndexed(vm.queue.take(8)) { i, entry ->
+                        val (ek, er) = entry.source.badge()
+                        val bc = if (entry.source is QueueSource.Autoplay) CrabColors.BadgeAuto else CrabColors.BadgeRadio
+                        TrackRow(
+                            track = entry.track,
+                            isPlaying = false,
+                            liked = vm.isLiked(entry.track),
+                            accent = accent,
+                            badge = er ?: ek,
+                            badgeColor = bc,
+                            indexPrefix = "${i + 1}",
+                            onClick = {
+                                vm.removeFromQueue(i)
+                                vm.playTrack(entry.track, entry.source)
+                            },
+                        )
+                    }
                 }
             }
         }
